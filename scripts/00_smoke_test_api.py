@@ -28,26 +28,51 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BUILTIN_SMOKE_SEEDS = [
+    # Ultra-short seeds (4..15 chars) to verify crisp GPT-5 forensic style & clean short-sentence behavior
+    ("coig_segmentfault", "密码错了。"),
+    ("coig_segmentfault", "测试一下性能"),
+    ("coig_segmentfault", "接口报502了"),
+    ("lccc_short", "今天吃火锅"),
+    ("lccc_short", "明天上午十点开会"),
+    ("lccc_short", "空调开太冷了。"),
+    # Daily life & social chat
     ("lccc", "我去楼下买杯冰美式，你们要带吗？"),
     ("lccc", "今晚加班到9点半，回家路上顺便买2斤小龙虾当夜宵。"),
     ("lccc", "快递放门口丰巢柜了，取件码是840219，下班记得拿一下。"),
-    ("lccc", "明天早上8点的高铁去杭州，闹钟我定了3个还是怕起不来。"),
     ("lccc", "这家店排队要等45分钟，要不我们换隔壁那家潮汕牛肉火锅吧。"),
     ("lccc", "猫把客厅那盆绿萝刨翻了，满地都是土，我先扫一下地。"),
-    ("lccc", "周末打算把衣柜里穿不着的厚羽绒服洗了收起来，腾点地方。"),
-    ("lccc", "空调开26度有点闷，我调低到24度再开个睡眠模式。"),
-    ("coig_segmentfault", "这个问题大概率是 Redis 连接池超时没配好，先看下 error.log 里有没有 502 报错。"),
-    ("coig_segmentfault", "把 Nginx 的 keepalive_timeout 从 65 秒改到 120 秒之后，偶发断连就消失了。"),
-    ("coig_segmentfault", "升级到 Python 3.11 后这个正则回溯卡死了，建议直接换成非贪婪匹配。"),
-    ("coig_segmentfault", "本地 Docker 镜像体积有 1.8GB，换成 alpine 多阶段构建能压到 210MB 左右。"),
-    ("coig_segmentfault", "前端表单没做防抖，用户连点两下提交按钮就会插入 2 条重复订单记录。"),
-    ("coig_zhihu", "真正写过三年以上后端的人都知道，能用定时脚本解决的事别随便上消息队列。"),
-    ("coig_douban", "全片135分钟节奏很稳，唯独最后20分钟强行煽情把前面立住的人物毁了一半。"),
+    ("coig_zhihu", "上铺的垫子不要太厚，翻身容易越过护栏摔下来，下铺的就随意了。"),
+    # Developer & engineering colloquial speech
+    (
+        "coig_segmentfault",
+        "这个问题大概率是 Redis 连接池超时没配好，先看下 error.log 里有没有 502 报错。",
+    ),
+    (
+        "coig_segmentfault",
+        "把 Nginx 的 keepalive_timeout 从 65 秒改到 120 秒之后，偶发断连就消失了。",
+    ),
+    (
+        "coig_segmentfault",
+        "升级到 Python 3.11 后这个正则回溯卡死了，建议直接换成非贪婪匹配。",
+    ),
+    (
+        "coig_segmentfault",
+        "前端表单没做防抖，用户连点两下提交按钮就会插入 2 条重复订单记录。",
+    ),
+    # Reviews & formal prose
+    (
+        "coig_douban",
+        "全片135分钟节奏很稳，唯独最后20分钟强行煽情把前面立住的人物毁了一半。",
+    ),
     ("coig_xiaohongshu", "实测这款防晒霜成膜只要30秒，出门暴晒4小时也没怎么暗沉搓泥。"),
-    ("humanizer_zh", "今年第三季度门店客单价同比下降了12.5%，主要原因是周边新开了3家平价竞品。"),
-    ("humanizer_zh", "麻烦今天下午5点前把报销发票贴好交到财务王姐那，逾期就要顺延到下个月发了。"),
-    ("humanizer_zh", "机房定于周日凌晨2点至4点割接核心交换机，届时内网测试环境会中断约15分钟。"),
-    ("humanizer_zh", "经过两周小范围试用，新版客服工单系统的平均响应时长从18分钟缩短到了6分钟。"),
+    (
+        "humanizer_zh",
+        "今年第三季度门店客单价同比下降了12.5%，主要原因是周边新开了3家平价竞品。",
+    ),
+    (
+        "humanizer_zh",
+        "机房定于周日凌晨2点至4点割接核心交换机，届时内网测试环境会中断约15分钟。",
+    ),
 ]
 
 SHA256_RE = re.compile(r"sha-?256", re.IGNORECASE)
@@ -65,10 +90,12 @@ def _load_synthesizer_module():
     return mod
 
 
-def prepare_smoke_input(seeds_path: Path, temp_input_path: Path, count: int) -> Path:
+def prepare_smoke_input(
+    seeds_path: Path, temp_input_path: Path, count: int, use_builtin: bool = False
+) -> Path:
     temp_input_path.parent.mkdir(parents=True, exist_ok=True)
     rows: list[dict[str, str]] = []
-    if seeds_path.exists():
+    if not use_builtin and seeds_path.exists():
         with seeds_path.open("r", encoding="utf-8") as f:
             for line in f:
                 if line.strip():
@@ -85,7 +112,10 @@ def prepare_smoke_input(seeds_path: Path, temp_input_path: Path, count: int) -> 
                     "human": text,
                 }
             )
-        print(f"[Smoke] {seeds_path} not found yet; using {len(rows)} built-in smoke seeds.")
+        reason = "--builtin requested" if use_builtin else f"{seeds_path} not found yet"
+        print(
+            f"[Smoke] {reason}; using {len(rows)} built-in v2 smoke seeds (incl. ultra-short cases)."
+        )
 
     with temp_input_path.open("w", encoding="utf-8") as f:
         for row in rows:
@@ -104,13 +134,45 @@ def first_four_han(text: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="20-item API smoke test for slopz Milestone 1")
-    parser.add_argument("--seeds", default="data/seeds/seeds_25k.jsonl", help="Seeds JSONL if ready")
-    parser.add_argument("--output", default="data/raw_synth/smoke.jsonl", help="Smoke output JSONL")
-    parser.add_argument("--limit", type=int, default=20, help="Number of smoke samples (default 20)")
-    parser.add_argument("--concurrency", type=int, default=10, help="Concurrency for smoke test")
-    parser.add_argument("--max-retries", type=int, default=3, help="Max retries per item")
-    parser.add_argument("--timeout", type=float, default=90.0, help="Per-request HTTP timeout")
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            sys.stderr.write(
+                f"[smoke] warning: stdout UTF-8 reconfigure failed: {exc}\n"
+            )
+    parser = argparse.ArgumentParser(
+        description="20-item API smoke test for slopz Milestone 1"
+    )
+    parser.add_argument(
+        "--seeds", default="data/seeds/seeds_25k.jsonl", help="Seeds JSONL if ready"
+    )
+    parser.add_argument(
+        "--builtin",
+        action="store_true",
+        help="Force built-in smoke seeds (incl. ultra-short cases)",
+    )
+    parser.add_argument(
+        "--output", default="data/raw_synth/smoke.jsonl", help="Smoke output JSONL"
+    )
+    parser.add_argument(
+        "--limit", type=int, default=20, help="Number of smoke samples (default 20)"
+    )
+    parser.add_argument(
+        "--show",
+        type=int,
+        default=8,
+        help="Number of samples to print in report (default 8)",
+    )
+    parser.add_argument(
+        "--concurrency", type=int, default=10, help="Concurrency for smoke test"
+    )
+    parser.add_argument(
+        "--max-retries", type=int, default=3, help="Max retries per item"
+    )
+    parser.add_argument(
+        "--timeout", type=float, default=90.0, help="Per-request HTTP timeout"
+    )
     parser.add_argument(
         "--reasoning-style",
         choices=("auto", "openai", "deepseek", "none"),
@@ -130,7 +192,9 @@ def main() -> int:
         out_path.unlink()
 
     temp_seeds_path = out_path.parent / "smoke_seeds_20.jsonl"
-    prepare_smoke_input(Path(args.seeds), temp_seeds_path, args.limit)
+    prepare_smoke_input(
+        Path(args.seeds), temp_seeds_path, args.limit, use_builtin=args.builtin
+    )
 
     synth_args = argparse.Namespace(
         input=str(temp_seeds_path),
@@ -181,23 +245,25 @@ def main() -> int:
         p4 = first_four_han(r["gpt_max"])
         if p4:
             prefixes.append(p4)
-        hits = sum(
-            1
-            for term in synth_mod.GPT_LEXICON
-            if term in r["gpt_max"]
-        )
+        hits = sum(1 for term in synth_mod.GPT_LEXICON if term in r["gpt_max"])
         lex_hits.append(hits)
 
     distinct_4 = len(set(prefixes)) / max(1, len(prefixes))
     prefix_counts = Counter(prefixes)
-    most_common_p4, most_common_cnt = prefix_counts.most_common(1)[0] if prefix_counts else ("", 0)
+    most_common_p4, most_common_cnt = (
+        prefix_counts.most_common(1)[0] if prefix_counts else ("", 0)
+    )
     rate_per_sec = len(records) / elapsed
-    est_25k_min = (25000 / max(0.01, rate_per_sec * (50 / max(1, args.concurrency)))) / 60.0
+    est_25k_min = (
+        25000 / max(0.01, rate_per_sec * (50 / max(1, args.concurrency)))
+    ) / 60.0
 
     print("\n" + "=" * 72)
     print("SLOPZ MILESTONE 1 — 20-SAMPLE API SMOKE TEST REPORT")
     print("=" * 72)
-    print(f"Succeeded records      : {len(records)}/{args.limit} in {elapsed:.1f}s ({rate_per_sec:.2f} items/s)")
+    print(
+        f"Succeeded records      : {len(records)}/{args.limit} in {elapsed:.1f}s ({rate_per_sec:.2f} items/s)"
+    )
     print(f"Est. 25k @ conc=50     : ~{est_25k_min:.1f} minutes")
     print(f"4-field non-empty JSON : {non_empty_ok}/{len(records)}")
     if num_checked:
@@ -210,11 +276,14 @@ def main() -> int:
         f"({len(set(prefixes))}/{len(prefixes)} unique openings; top='{most_common_p4}' x{most_common_cnt})"
     )
     if lex_hits:
-        print(f"Avg exact lexicon hits : {sum(lex_hits) / len(lex_hits):.1f} terms/sample")
+        print(
+            f"Avg exact lexicon hits : {sum(lex_hits) / len(lex_hits):.1f} terms/sample"
+        )
 
-    print("\n--- Sample Inspection (First 5 Items) ---")
-    for idx, r in enumerate(records[:5], start=1):
-        print(f"\n[{idx}] ({r['source']}) 原话: {r['human']}")
+    print(f"\n--- Sample Inspection (First {min(args.show, len(records))} Items) ---")
+    for idx, r in enumerate(records[: args.show], start=1):
+        arch_tag = f" | arch={r['archetype']}" if r.get("archetype") else ""
+        print(f"\n[{idx}] ({r['source']}{arch_tag}) 原话: {r['human']}")
         print(f"  ├─ gpt_light    ({len(r['gpt_light'])}字): {r['gpt_light']}")
         print(f"  ├─ gpt_max      ({len(r['gpt_max'])}字): {r['gpt_max']}")
         print(f"  ├─ general_slop ({len(r['general_slop'])}字): {r['general_slop']}")
@@ -228,9 +297,13 @@ def main() -> int:
     )
     print("\n" + "=" * 72)
     if passed:
-        print("[PASS] Smoke test passed! Ready for full run: python scripts/02_synthesize_async.py --concurrency 50")
+        print(
+            "[PASS] Smoke test passed! Ready for full run: python scripts/02_synthesize_async.py --concurrency 50"
+        )
         return 0
-    print("[FAIL] Smoke test assertions did not fully pass; inspect warnings above before full run.")
+    print(
+        "[FAIL] Smoke test assertions did not fully pass; inspect warnings above before full run."
+    )
     return 1
 
 

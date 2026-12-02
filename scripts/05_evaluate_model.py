@@ -30,30 +30,91 @@ HAN_RE = re.compile(r"[\u4e00-\u9fff]")
 
 SLOP_ASCII_IGNORE = {"dry-run", "dry", "run", "sop", "ai", "gpt", "ok", "kpi", "roi"}
 
-# Non-overlapping canonical GPT defensive-hedging & structural-overanalysis markers (28 items)
+# Multi-archetype GPT-6 / GPT-6.2 (Astra & Sol) / Codex markers (v3, 44 items across all 7 archetypes)
 GPT_STYLE_MARKERS = [
-    "不能直接说明", "最多只能", "不足以推出", "严格来说", "并不意味着",
-    "不能简单等同", "不等同于", "不排除", "没有必然因果", "混为一谈",
-    "拆开看", "两码事", "不是一回事", "分两层", "问题不在于",
-    "不是不", "表面上看", "区分两个", "先说结论", "前提",
-    "取决于", "一概而论", "分情况看", "上下文", "稳妥起见",
-    "留个余地", "换句话说", "口径对齐",
+    # 1. epistemic_cut
+    "单凭",
+    "不能确定",
+    "不能直接认定",
+    "纸面上能确认",
+    "不足以判断",
+    "不足以推出",
+    "兼容",
+    "排除",
+    "归因",
+    "直接证据",
+    "下不了定论",
+    "很弱的线索",
+    # 2. narrow_honesty
+    "只指",
+    "还没打开",
+    "没有证据表明",
+    "没有修改",
+    "均未删除",
+    "保持不变",
+    "只涉及",
+    "确认范围",
+    # 3. codex_jargon
+    "收口",
+    "钉死",
+    "钉住",
+    "落盘",
+    "压实",
+    "口径",
+    "调用边界",
+    "保住了",
+    "签名里",
+    "工作区",
+    # 4. preemptive_caveat
+    "这不代表",
+    "不等于",
+    "暂估",
+    "倒计时",
+    "重估",
+    # 5. dialectic_robot
+    "可以同时成立",
+    "不是",
+    "而是",
+    "先试一项",
+    "并不冲突",
+    # 6. archaeology_prose
+    "气质",
+    "两个世界",
+    "只是一条线索",
+    "短期记忆",
+    # 7. canned_empathy_ops
+    "稳稳接住",
+    "合成验证",
+    "自动空转",
+    "真实试用确认",
 ]
 
-# Unmistakable AI/GPT slop blacklist that should be stripped in `-d` decompression (Dimension 3)
+# Unmistakable GPT-6 multi-archetype & general AI slop blacklist that should be stripped in `-d` (Dimension 3)
 DECOMPRESS_SLOP_BLACKLIST = [
+    "单凭",
+    "不能直接认定",
+    "纸面上能确认",
     "并不能直接说明",
-    "不能直接说明",
-    "最多只能说明",
+    "不足以判断",
     "不足以推出",
-    "不能简单等同于",
-    "先把这两件事拆开看",
-    "在没有更多上下文之前",
-    "很大程度上取决于",
-    "不能一概而论",
+    "下不了定论",
+    "同样兼容",
+    "没法直接归因",
+    "构不成直接证据",
+    "没有证据表明",
+    "扩大确认范围",
+    "调用边界保住了",
+    "落盘留档",
+    "还在工作区",
+    "不是倒计时",
+    "可以同时成立",
+    "分属两个世界",
+    "只是一条线索",
+    "稳稳接住",
+    "停止自动空转",
+    "合成验证",
     "先泼盆冷水",
-    "留好随时回退的余地",
-    "当成临时基线观察",
+    "先把这两件事拆开看",
     "赋能",
     "抓手",
     "闭环",
@@ -148,7 +209,11 @@ def load_heldout_test_set(
     seed: int,
 ) -> list[dict[str, Any]]:
     if eval_cache_path.exists():
-        rows = [json.loads(line) for line in eval_cache_path.open("r", encoding="utf-8") if line.strip()]
+        rows = [
+            json.loads(line)
+            for line in eval_cache_path.open("r", encoding="utf-8")
+            if line.strip()
+        ]
         if len(rows) >= n_samples:
             return rows[:n_samples]
 
@@ -184,12 +249,30 @@ def load_heldout_test_set(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run 4D acceptance evaluation for slopz-0.6b")
-    parser.add_argument("--model", default="saves/slopz-0.6b-dpo", help="Fine-tuned HF model dir")
-    parser.add_argument("--eval-data", default="data/processed/eval_test_500.jsonl", help="500-item held-out JSONL")
-    parser.add_argument("--raw-synth", default="data/raw_synth/dsv41_raw.jsonl", help="Fallback raw synth JSONL")
-    parser.add_argument("--sft-train", default="data/processed/sft_train.jsonl", help="SFT train JSONL for exclusion")
-    parser.add_argument("--report", default="EVAL_REPORT.md", help="Output markdown report")
+    parser = argparse.ArgumentParser(
+        description="Run 4D acceptance evaluation for slopz-0.6b"
+    )
+    parser.add_argument(
+        "--model", default="saves/slopz-0.6b-dpo", help="Fine-tuned HF model dir"
+    )
+    parser.add_argument(
+        "--eval-data",
+        default="data/processed/eval_test_500.jsonl",
+        help="500-item held-out JSONL",
+    )
+    parser.add_argument(
+        "--raw-synth",
+        default="data/raw_synth/dsv41_raw.jsonl",
+        help="Fallback raw synth JSONL",
+    )
+    parser.add_argument(
+        "--sft-train",
+        default="data/processed/sft_train.jsonl",
+        help="SFT train JSONL for exclusion",
+    )
+    parser.add_argument(
+        "--report", default="EVAL_REPORT.md", help="Output markdown report"
+    )
     parser.add_argument("--num-samples", type=int, default=500)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--seed", type=int, default=42)
@@ -205,11 +288,17 @@ def main() -> int:
     )
     print(f"[05_evaluate] Loaded {len(test_rows)} independent test samples.")
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model, trust_remote_code=True, padding_side="left")
+    tokenizer = AutoTokenizer.from_pretrained(
+        args.model, trust_remote_code=True, padding_side="left"
+    )
     if tokenizer.pad_token_id is None:
         tokenizer.pad_token = "<|endoftext|>"
 
-    dtype = torch.bfloat16 if torch.cuda.is_available() and torch.cuda.is_bf16_supported() else torch.float16
+    dtype = (
+        torch.bfloat16
+        if torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+        else torch.float16
+    )
     model = AutoModelForCausalLM.from_pretrained(
         args.model,
         trust_remote_code=True,
@@ -220,13 +309,39 @@ def main() -> int:
 
     prompts_1 = [f"【叠甲·轻度】原文：{r['human'].strip()}\n输出：" for r in test_rows]
     prompts_9 = [f"【叠甲·满级】原文：{r['human'].strip()}\n输出：" for r in test_rows]
-    prompts_d_slop = [f"【脱水说人话】原文：{r['gpt_max'].strip()}\n输出：" for r in test_rows]
-    prompts_d_human = [f"【脱水说人话】原文：{r['human'].strip()}\n输出：" for r in test_rows]
+    prompts_d_slop = [
+        f"【脱水说人话】原文：{r['gpt_max'].strip()}\n输出：" for r in test_rows
+    ]
+    prompts_d_human = [
+        f"【脱水说人话】原文：{r['human'].strip()}\n输出：" for r in test_rows
+    ]
 
-    out_1 = batch_generate(model, tokenizer, prompts_1, args.batch_size, 160, 0.60, 0.90, "Eval -1 (light)")
-    out_9 = batch_generate(model, tokenizer, prompts_9, args.batch_size, 320, 0.92, 0.95, "Eval -9 (max)")
-    out_d_slop = batch_generate(model, tokenizer, prompts_d_slop, args.batch_size, 200, 0.0, 1.0, "Eval -d (gpt_max)")
-    out_d_human = batch_generate(model, tokenizer, prompts_d_human, args.batch_size, 200, 0.0, 1.0, "Eval -d (human)")
+    out_1 = batch_generate(
+        model, tokenizer, prompts_1, args.batch_size, 160, 0.60, 0.90, "Eval -1 (light)"
+    )
+    out_9 = batch_generate(
+        model, tokenizer, prompts_9, args.batch_size, 320, 0.92, 0.95, "Eval -9 (max)"
+    )
+    out_d_slop = batch_generate(
+        model,
+        tokenizer,
+        prompts_d_slop,
+        args.batch_size,
+        200,
+        0.0,
+        1.0,
+        "Eval -d (gpt_max)",
+    )
+    out_d_human = batch_generate(
+        model,
+        tokenizer,
+        prompts_d_human,
+        args.batch_size,
+        200,
+        0.0,
+        1.0,
+        "Eval -d (human)",
+    )
 
     # --- Dimension 1: Number & Entity Fidelity across -1 / -9 / -d ---
     fidelity_checks = 0
@@ -252,7 +367,11 @@ def main() -> int:
     reduction_ratios: list[float] = []
     for r, yd in zip(test_rows, out_d_slop):
         h_orig = r["human"]
-        residual = [term for term in DECOMPRESS_SLOP_BLACKLIST if term in yd and term not in h_orig]
+        residual = [
+            term
+            for term in DECOMPRESS_SLOP_BLACKLIST
+            if term in yd and term not in h_orig
+        ]
         if not residual:
             zero_slop_cnt += 1
         src_len = max(1, len(r["gpt_max"].strip()))
@@ -263,8 +382,13 @@ def main() -> int:
     pass_dim3 = (zero_slop_rate >= 94.0) and (50.0 <= avg_reduction <= 80.0)
 
     # --- Dimension 4: Pure Human Identity Guardrail ---
-    ident_scores = [fuzz.ratio(r["human"].strip(), yh.strip()) for r, yh in zip(test_rows, out_d_human)]
-    ident_pass_rate = sum(1 for s in ident_scores if s >= 92.0) / max(1, len(ident_scores)) * 100.0
+    ident_scores = [
+        fuzz.ratio(r["human"].strip(), yh.strip())
+        for r, yh in zip(test_rows, out_d_human)
+    ]
+    ident_pass_rate = (
+        sum(1 for s in ident_scores if s >= 92.0) / max(1, len(ident_scores)) * 100.0
+    )
     pass_dim4 = ident_pass_rate >= 88.0
 
     all_passed = pass_dim1 and pass_dim2 and pass_dim3 and pass_dim4

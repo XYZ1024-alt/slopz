@@ -69,12 +69,14 @@ def verify_sample(idx: int, sample: dict, tokenizer) -> None:
     assert all(lbl == -100 for lbl in labels[:split_idx]), (
         f"Sample {idx}: non -100 label appeared before split_idx={split_idx}"
     )
-    assert all(
-        labels[i] == input_ids[i] for i in range(split_idx, len(labels))
-    ), f"Sample {idx}: supervised labels[split_idx:] do not match input_ids[split_idx:]"
+    assert all(labels[i] == input_ids[i] for i in range(split_idx, len(labels))), (
+        f"Sample {idx}: supervised labels[split_idx:] do not match input_ids[split_idx:]"
+    )
 
     masked_prefix = tokenizer.decode(input_ids[:split_idx], skip_special_tokens=False)
-    supervised_suffix = tokenizer.decode(input_ids[split_idx:], skip_special_tokens=False)
+    supervised_suffix = tokenizer.decode(
+        input_ids[split_idx:], skip_special_tokens=False
+    )
 
     assert masked_prefix.endswith("输出："), (
         f"Sample {idx} FAILED mask boundary: masked prefix does not end with '输出：'!\n"
@@ -90,21 +92,33 @@ def verify_sample(idx: int, sample: dict, tokenizer) -> None:
         f"Sample {idx} FAILED single-EOS check: expected 1 <|endoftext|> (151643), found {eos_count}"
     )
 
-    print(f"\n[Sample #{idx} PASS] total_tokens={len(input_ids)} | masked={split_idx} | supervised={len(input_ids) - split_idx}")
+    print(
+        f"\n[Sample #{idx} PASS] total_tokens={len(input_ids)} | masked={split_idx} | supervised={len(input_ids) - split_idx}"
+    )
     print(f"  Masked (labels=-100) : {masked_prefix!r}")
     print(f"  Supervised target    : {supervised_suffix!r}")
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify Qwen3-0.6B-Base token IDs and label masking")
-    parser.add_argument("--config", default="configs/slopz_0.6b_sft.yaml", help="SFT YAML config path")
-    parser.add_argument("--num-samples", type=int, default=5, help="Number of samples to inspect")
+    parser = argparse.ArgumentParser(
+        description="Verify Qwen3-0.6B-Base token IDs and label masking"
+    )
+    parser.add_argument(
+        "--config", default="configs/slopz_0.6b_sft.yaml", help="SFT YAML config path"
+    )
+    parser.add_argument(
+        "--num-samples", type=int, default=5, help="Number of samples to inspect"
+    )
     args = parser.parse_args()
 
-    print(f"[04_verify_tokens] Loading tokenizer & dataset via LLaMA-Factory ({args.config}) ...")
+    print(
+        f"[04_verify_tokens] Loading tokenizer & dataset via LLaMA-Factory ({args.config}) ..."
+    )
     tokenizer, train_ds = load_sft_dataset(args.config)
     eos_str = tokenizer.convert_ids_to_tokens(EXPECTED_EOS_ID)
-    print(f"[04_verify_tokens] Dataset size={len(train_ds)} | ID {EXPECTED_EOS_ID} -> {eos_str!r}")
+    print(
+        f"[04_verify_tokens] Dataset size={len(train_ds)} | ID {EXPECTED_EOS_ID} -> {eos_str!r}"
+    )
 
     n = min(args.num_samples, len(train_ds))
     if n == 0:
@@ -117,7 +131,9 @@ def main() -> int:
         verify_sample(i + 1, train_ds[row_idx], tokenizer)
 
     print("\n" + "=" * 70)
-    print(f"[ALL {n} SAMPLES PASSED] Zero chat-template contamination, exact '输出：' mask, single <|endoftext|> (151643)!")
+    print(
+        f"[ALL {n} SAMPLES PASSED] Zero chat-template contamination, exact '输出：' mask, single <|endoftext|> (151643)!"
+    )
     print("=" * 70)
     return 0
 

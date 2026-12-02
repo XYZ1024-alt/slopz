@@ -6,12 +6,14 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 build/
+uv.lock
 
 # Data & model artifacts
 data/seeds/*.jsonl
 data/raw_synth/*.jsonl
-data/processed/*.jsonl
-data/imatrix_calib.txt
+data/processed*/*.jsonl
+data/processed_v3/
+data/imatrix_calib*.txt
 data/README.md
 data/*.tar.gz
 saves/

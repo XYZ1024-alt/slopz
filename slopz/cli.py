@@ -12,8 +12,10 @@ def _ensure_utf8_stdio() -> None:
         if stream is not None and hasattr(stream, "reconfigure"):
             try:
                 stream.reconfigure(encoding="utf-8")
-            except Exception:
-                pass
+            except (OSError, ValueError) as exc:
+                sys.stderr.write(
+                    f"[slopz] warning: could not reconfigure {stream_name} to UTF-8: {exc}\n"
+                )
 
 
 def main() -> None:
@@ -23,11 +25,30 @@ def main() -> None:
         description="slopz: GPT defensive hedging slop compressor (-1/-9) & human decompressor (-d)",
     )
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("-1", "--light", action="store_true", help="Level 1: light GPT cautious hedging tone")
-    group.add_argument("-9", "--max", action="store_true", help="Level 9: max GPT defensive overanalysis slop (default)")
-    group.add_argument("-d", "--decompress", action="store_true", help="Decompress GPT/AI slop back to plain human Chinese")
-    parser.add_argument("-m", "--model", default=None, help="Path to slopz-0.6b GGUF file")
-    parser.add_argument("text", nargs="*", help="Input text (reads from stdin if omitted)")
+    group.add_argument(
+        "-1",
+        "--light",
+        action="store_true",
+        help="Level 1: light GPT cautious hedging tone",
+    )
+    group.add_argument(
+        "-9",
+        "--max",
+        action="store_true",
+        help="Level 9: max GPT defensive overanalysis slop (default)",
+    )
+    group.add_argument(
+        "-d",
+        "--decompress",
+        action="store_true",
+        help="Decompress GPT/AI slop back to plain human Chinese",
+    )
+    parser.add_argument(
+        "-m", "--model", default=None, help="Path to slopz-0.6b GGUF file"
+    )
+    parser.add_argument(
+        "text", nargs="*", help="Input text (reads from stdin if omitted)"
+    )
 
     args = parser.parse_args()
     raw_text = " ".join(args.text) if args.text else sys.stdin.read()

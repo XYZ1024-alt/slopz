@@ -35,20 +35,28 @@ ASSISTANT_PREFIX_RE = re.compile(
     r"^\s*(?:好的|没问题|当然|改写如下|修改如下|如下：|以下是|输出如下|结果如下|【叠甲|【脱水|原文：|输出：)",
     re.IGNORECASE,
 )
-META_LEAK_RE = re.compile(r"原句|人类原话|提示词|本轮满级|轻度叠甲词|空洞端水")
-PROMPT_ECHO_OPENER_RE = re.compile(r"^不是不能按原句[^，：]{0,6}[，：]而是得先看清一个前提[：，]\s*")
+META_LEAK_RE = re.compile(
+    r"原句|人类原话|提示词|本轮满级|本轮取证|本轮流派|轻度叠甲词|空洞端水|负样本"
+)
+CHAR_FLOOD_RE = re.compile(
+    r"(?:([啊嗯哦呜呀哇嘿唉哟啦嘛呐吧呢额呃])\1{2,}|([哈呵嘻])\2{3,}|[？?！!~～]{3,})"
+)
+PROMPT_ECHO_OPENER_RE = re.compile(
+    r"^不是不能按原句[^，：]{0,6}[，：]而是得先看清一个前提[：，]\s*"
+)
 PEELABLE_OPENERS = [
-    re.compile(r"^先别急着下结论[，：]\s*"),
-    re.compile(r"^先说结论[：，]\s*"),
-    re.compile(r"^先泼盆冷水[：，]\s*"),
-    re.compile(r"^别把这两件事混为一谈[：，]\s*"),
-    re.compile(r"^客观地讲[，：]\s*"),
-    re.compile(r"^先把丑话说在前面[：，]\s*"),
-    re.compile(r"^方向本身没(?:什么)?问题，但往细了看(?:——|[：，])\s*"),
-    re.compile(r"^平心而论[，：]\s*"),
-    re.compile(r"^这里有个容易被忽略的前提[：，]\s*"),
-    re.compile(r"^说句实在的[，：]\s*"),
+    re.compile(r"^严格来说[，：]\s*"),
+    re.compile(r"^从现有信息来看[，：]\s*"),
+    re.compile(r"^从现有信息看[，：]\s*"),
+    re.compile(r"^从当前现象来看[，：]\s*"),
+    re.compile(r"^从当前信息看[，：]\s*"),
+    re.compile(r"^就目前可见信息而言[，：]\s*"),
+    re.compile(r"^仅就目前信息而言[，：]\s*"),
     re.compile(r"^在没有更多上下文之前[，：]\s*"),
+    re.compile(r"^客观地讲[，：]\s*"),
+    re.compile(r"^平心而论[，：]\s*"),
+    re.compile(r"^先说结论[：，]\s*"),
+    re.compile(r"^先别急着下结论[，：]\s*"),
 ]
 HAN_RE = re.compile(r"[\u4e00-\u9fff]")
 
@@ -120,7 +128,7 @@ def is_field_clean(text: str, allow_yuanju: bool = False) -> bool:
         return False
     if "<|endoftext|>" in s or "<|im_start|>" in s or "<think>" in s:
         return False
-    return True
+    return not CHAR_FLOOD_RE.search(s)
 
 
 def check_length_gradient(row: dict[str, Any]) -> bool:
@@ -129,17 +137,15 @@ def check_length_gradient(row: dict[str, Any]) -> bool:
     m_len = len(row["gpt_max"].strip())
     g_len = len(row["general_slop"].strip())
     b_len = len(row["bad_template"].strip())
-    if h_len < 10:
+    if h_len < 4:
         return False
-    if not (30 <= l_len <= 125):
+    if not (18 <= l_len <= 115):
         return False
-    if not (85 <= m_len <= 300):
+    if not (80 <= m_len <= 320):
         return False
     if m_len < 1.4 * h_len:
         return False
-    if not (25 <= g_len <= 260 and 30 <= b_len <= 260):
-        return False
-    return True
+    return 20 <= g_len <= 260 and 25 <= b_len <= 260
 
 
 def opening_4_han(text: str) -> str:
@@ -169,7 +175,9 @@ def rebalance_discourse_openers(
                     opener_seen[idx] += 1
                 else:
                     peeled = gm[m.end() :].strip()
-                    if len(peeled) >= 85 and len(peeled) >= 1.4 * len(rec["human"].strip()):
+                    if len(peeled) >= 85 and len(peeled) >= 1.4 * len(
+                        rec["human"].strip()
+                    ):
                         rec = {**rec, "gpt_max": peeled}
                 break
         out.append(rec)
@@ -219,7 +227,9 @@ def make_sft_item(prefix: str, src_text: str, tgt_text: str) -> dict[str, str]:
     }
 
 
-def make_dpo_item(prefix: str, src_text: str, chosen: str, rejected: str) -> dict[str, str]:
+def make_dpo_item(
+    prefix: str, src_text: str, chosen: str, rejected: str
+) -> dict[str, str]:
     return {
         "instruction": "",
         "input": f"{prefix}原文：{src_text.strip()}\n输出：",
@@ -249,10 +259,10 @@ def build_sft_split(
     """Assemble SFT split with 25% max, 20% light, 25% gpt->human, 15% general->human, 15% identity."""
     # Scale total so largest 25% bucket doesn't exceed pool size (avoiding duplicates)
     effective_total = min(target_total, int(len(pool) / 0.25)) if pool else 0
-    n_max = int(round(effective_total * 0.25))
-    n_light = int(round(effective_total * 0.20))
-    n_de_gpt = int(round(effective_total * 0.25))
-    n_de_gen = int(round(effective_total * 0.15))
+    n_max = round(effective_total * 0.25)
+    n_light = round(effective_total * 0.20)
+    n_de_gpt = round(effective_total * 0.25)
+    n_de_gen = round(effective_total * 0.15)
     n_ident = max(0, effective_total - n_max - n_light - n_de_gpt - n_de_gen)
 
     items: list[dict[str, str]] = []
@@ -305,8 +315,8 @@ def build_dpo_split(
 ) -> list[dict[str, str]]:
     """Assemble DPO split with 50% concrete-vs-template, 35% full-de-slop, 15% identity-guard."""
     effective_total = min(target_total, int(len(pool) / 0.50)) if pool else 0
-    n_concrete = int(round(effective_total * 0.50))
-    n_deslop = int(round(effective_total * 0.35))
+    n_concrete = round(effective_total * 0.50)
+    n_deslop = round(effective_total * 0.35)
     n_ident = max(0, effective_total - n_concrete - n_deslop)
 
     items: list[dict[str, str]] = []
@@ -315,21 +325,28 @@ def build_dpo_split(
     for r in sample_pool(pool, n_concrete, rng):
         if r["gpt_max"].strip() != r["bad_template"].strip():
             items.append(
-                make_dpo_item("【叠甲·满级】", r["human"], r["gpt_max"], r["bad_template"])
+                make_dpo_item(
+                    "【叠甲·满级】", r["human"], r["gpt_max"], r["bad_template"]
+                )
             )
 
-    # 2. 35%: 【脱水说人话】 input=gpt_max, chosen=human, rejected=gpt_light
-    for r in sample_pool(pool, n_deslop, rng):
+    # 2. 35%: 【脱水说人话】 70% input=gpt_max (rejected=gpt_light), 30% input=gpt_light (rejected=gpt_light)
+    deslop_rows = sample_pool(pool, n_deslop, rng)
+    max_cut = int(len(deslop_rows) * 0.70)
+    for idx, r in enumerate(deslop_rows):
         if r["human"].strip() != r["gpt_light"].strip():
+            src = r["gpt_max"] if idx < max_cut else r["gpt_light"]
             items.append(
-                make_dpo_item("【脱水说人话】", r["gpt_max"], r["human"], r["gpt_light"])
+                make_dpo_item("【脱水说人话】", src, r["human"], r["gpt_light"])
             )
 
     # 3. 15%: 【脱水说人话】 input=human, chosen=human, rejected=general_slop
     for r in sample_pool(pool, n_ident, rng):
         if r["human"].strip() != r["general_slop"].strip():
             items.append(
-                make_dpo_item("【脱水说人话】", r["human"], r["human"], r["general_slop"])
+                make_dpo_item(
+                    "【脱水说人话】", r["human"], r["human"], r["general_slop"]
+                )
             )
 
     rng.shuffle(items)
@@ -344,21 +361,41 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build clean SFT & DPO datasets for slopz-0.6b")
-    parser.add_argument("--input", default="data/raw_synth/dsv41_raw.jsonl", help="Raw synth JSONL")
+    parser = argparse.ArgumentParser(
+        description="Build clean SFT & DPO datasets for slopz-0.6b"
+    )
+    parser.add_argument(
+        "--input", default="data/raw_synth/dsv41_raw.jsonl", help="Raw synth JSONL"
+    )
     parser.add_argument(
         "--humanizer-pairs",
         default="data/seeds/humanizer_pairs.jsonl",
         help="Optional paired humanizer AI drafts JSONL",
     )
-    parser.add_argument("--out-dir", default="data/processed", help="Output processed dataset dir")
-    parser.add_argument("--val-ratio", type=float, default=0.03, help="Validation seed pool ratio (default 3%)")
-    parser.add_argument("--max-prefix-ratio", type=float, default=0.04, help="Max 4-char opening share (4%)")
+    parser.add_argument(
+        "--out-dir", default="data/processed", help="Output processed dataset dir"
+    )
+    parser.add_argument(
+        "--val-ratio",
+        type=float,
+        default=0.03,
+        help="Validation seed pool ratio (default 3%)",
+    )
+    parser.add_argument(
+        "--max-prefix-ratio",
+        type=float,
+        default=0.04,
+        help="Max 4-char opening share (4%)",
+    )
     parser.add_argument("--sft-train-size", type=int, default=75000)
     parser.add_argument("--sft-val-size", type=int, default=2000)
     parser.add_argument("--dpo-train-size", type=int, default=20000)
     parser.add_argument("--dpo-val-size", type=int, default=800)
-    parser.add_argument("--imatrix-out", default="data/imatrix_calib.txt", help="500-sample imatrix calibration file")
+    parser.add_argument(
+        "--imatrix-out",
+        default="data/imatrix_calib.txt",
+        help="500-sample imatrix calibration file",
+    )
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -387,7 +424,6 @@ def main() -> int:
 
     drop_stats = {"num": 0, "clean": 0, "len": 0, "prefix_cap": 0}
     stage3_rows: list[dict[str, Any]] = []
-    req_fields = ("human", "gpt_light", "gpt_max", "general_slop", "bad_template")
 
     for row in raw_rows:
         # Strip accidental prompt-echo opener "不是不能按原句这么干，而是得先看清一个前提："
@@ -411,7 +447,9 @@ def main() -> int:
             continue
         stage3_rows.append(row)
 
-    rebalanced_rows = rebalance_discourse_openers(stage3_rows, keep_per_opener_ratio=0.015, rng=rng)
+    rebalanced_rows = rebalance_discourse_openers(
+        stage3_rows, keep_per_opener_ratio=0.015, rng=rng
+    )
     surviving = enforce_opening_cap(rebalanced_rows, args.max_prefix_ratio, rng)
     drop_stats["prefix_cap"] = len(stage3_rows) - len(surviving)
 
@@ -428,15 +466,21 @@ def main() -> int:
 
     # Strict 97% / 3% split by seed `id` to eliminate cross-split leakage
     rng.shuffle(surviving)
-    n_val_seeds = max(1, int(round(len(surviving) * args.val_ratio))) if len(surviving) > 1 else 0
+    n_val_seeds = (
+        max(1, round(len(surviving) * args.val_ratio)) if len(surviving) > 1 else 0
+    )
     val_pool = surviving[:n_val_seeds]
     train_pool = surviving[n_val_seeds:]
 
     train_ids = {r["id"] for r in train_pool}
     val_ids = {r["id"] for r in val_pool}
-    assert train_ids.isdisjoint(val_ids), "FATAL: Seed ID leakage between train and val pools!"
+    assert train_ids.isdisjoint(val_ids), (
+        "FATAL: Seed ID leakage between train and val pools!"
+    )
 
-    sft_train = build_sft_split(train_pool, humanizer_draft_by_id, args.sft_train_size, rng)
+    sft_train = build_sft_split(
+        train_pool, humanizer_draft_by_id, args.sft_train_size, rng
+    )
     sft_val = build_sft_split(val_pool, humanizer_draft_by_id, args.sft_val_size, rng)
     dpo_train = build_dpo_split(train_pool, args.dpo_train_size, rng)
     dpo_val = build_dpo_split(val_pool, args.dpo_val_size, rng)
@@ -448,7 +492,9 @@ def main() -> int:
     write_jsonl(out_dir / "dpo_val.jsonl", dpo_val)
 
     info_path = out_dir / "dataset_info.json"
-    info_path.write_text(json.dumps(DATASET_INFO, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    info_path.write_text(
+        json.dumps(DATASET_INFO, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
 
     # Also prepare 500-sample imatrix calibration corpus (SPEC Section 7.1) from sft_val
     if sft_val:
@@ -468,9 +514,15 @@ def main() -> int:
         f"Filtered drops       : clean={drop_stats['clean']}, num={drop_stats['num']}, "
         f"len={drop_stats['len']}, prefix_cap={drop_stats['prefix_cap']}"
     )
-    print(f"Surviving clean pool : {len(surviving)} (train_seeds={len(train_pool)}, val_seeds={len(val_pool)})")
-    print(f"SFT datasets         : train={len(sft_train)} -> {out_dir / 'sft_train.jsonl'}, val={len(sft_val)} -> {out_dir / 'sft_val.jsonl'}")
-    print(f"DPO datasets         : train={len(dpo_train)} -> {out_dir / 'dpo_train.jsonl'}, val={len(dpo_val)} -> {out_dir / 'dpo_val.jsonl'}")
+    print(
+        f"Surviving clean pool : {len(surviving)} (train_seeds={len(train_pool)}, val_seeds={len(val_pool)})"
+    )
+    print(
+        f"SFT datasets         : train={len(sft_train)} -> {out_dir / 'sft_train.jsonl'}, val={len(sft_val)} -> {out_dir / 'sft_val.jsonl'}"
+    )
+    print(
+        f"DPO datasets         : train={len(dpo_train)} -> {out_dir / 'dpo_train.jsonl'}, val={len(dpo_val)} -> {out_dir / 'dpo_val.jsonl'}"
+    )
     print(f"Dataset registry     : {info_path}")
     return 0
 

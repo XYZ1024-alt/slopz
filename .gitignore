@@ -1,0 +1,19 @@
+# Environment & secrets
+.env
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+
+# Data & model artifacts
+data/seeds/*.jsonl
+data/raw_synth/*.jsonl
+data/processed/*.jsonl
+data/imatrix_calib.txt
+data/README.md
+data/*.tar.gz
+saves/
+dist/
+llama.cpp/

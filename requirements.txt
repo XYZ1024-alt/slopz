@@ -1,0 +1,9 @@
+transformers>=4.51.0
+datasets>=3.0.0
+openai>=1.55.0
+llamafactory>=0.9.2
+accelerate>=1.0.0
+rapidfuzz>=3.9.0
+tqdm>=4.66.0
+python-dotenv>=1.0.1
+llama-cpp-python>=0.3.2

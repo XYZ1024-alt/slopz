@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "slopz"
+version = "0.1.0"
+description = "Ultra-lightweight bidirectional Chinese GPT defensive-hedging slop compressor (-1/-9) and plain-human decompressor (-d)"
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = [
+    "llama-cpp-python>=0.3.2",
+    "huggingface_hub>=0.25.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/XYZ1024-alt/slopz"
+Model = "https://huggingface.co/XYZ10124/slopz-0.6b-GGUF"
+Dataset = "https://huggingface.co/datasets/XYZ10124/slopz-dataset"
+
+[project.scripts]
+slopz = "slopz.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["slopz*"]
